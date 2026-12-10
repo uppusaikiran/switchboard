@@ -1,175 +1,114 @@
-# Nexus Agent: MCP & A2A Integration
+# switchboard
 
-A multi-agent system demonstrating seamless integration between Agent-to-Agent (A2A) protocol and Model Context Protocol (MCP) for intelligent cloud management and service automation.
+**An operations switchboard of AI agents.** Ask in plain language; an operator agent routes
+the request to specialist desks for orders, tickets, workflows and EC2. Each desk is its own
+[MCP](https://modelcontextprotocol.io) server, and the whole switchboard is served to other
+agents over [A2A](https://a2a-protocol.org).
 
-## 🌟 Overview
+```console
+$ switchboard ask "ORD004 is paid: start fulfilment and file a ticket to track it"
+Started order-fulfilment run WF-3 (step 1/4: Payment capture) and moved ORD004 from
+Pending to Processing. Filed OPS-3 "Track fulfilment of ORD004" (Task, Medium).
+# (answers are written by the model, so wording varies)
 
-This project showcases a powerful integration between OpenAI Agents, A2A (Agent-to-Agent) protocol, and MCP (Model Context Protocol) to create intelligent agents that can:
-
-- Manage AWS EC2 instances
-- Track and update order statuses
-- Handle JIRA tickets
-- Provide AWS advisory services via Perplexity
-
-The system demonstrates how multiple specialized agents can work together through standardized protocols to solve complex tasks.
-
-
-## 🏗️ Architecture
-
-This project implements a layered architecture:
-
-```
-┌───────────────┐
-│  Client Layer │ User interfaces and API endpoints
-└───────┬───────┘
-        │
-┌───────┴───────┐
-│   A2A Layer   │ Agent-to-Agent communication protocol
-└───────┬───────┘
-        │
-┌───────┴───────┐
-│ Task Managers │ Route and manage tasks for appropriate agents
-└───────┬───────┘
-        │
-┌───────┴───────┐
-│  Agent Layer  │ Specialized intelligent agents (JIRA, AWS, Order, etc.)
-└───────┬───────┘
-        │
-┌───────┴───────┐
-│   MCP Layer   │ Model Context Protocol for tool execution
-└───────┬───────┘
-        │
-┌───────┴───────┐
-│ Service Layer │ Core implementation of business logic and tools
-└───────────────┘
+$ switchboard desks
+orders     Look up, create and advance customer orders.
+           tools: get_order, list_orders, create_order, update_order_status
+tickets    Search, file, comment on and move Jira-style tickets.
+           tools: search_issues, get_issue, create_issue, update_issue, add_comment, …
+workflows  Start, advance, cancel and retry multi-step business workflows.
+           tools: list_templates, list_runs, get_run, start_run, complete_step, …
+ec2        Launch, list and terminate switchboard-managed EC2 instances (dry run unless …).
+           tools: launch_instances, list_instances, terminate_instance
 ```
 
-## 🧩 Components
+## How it fits together
 
-### 1. AWS EC2 Manager
+```
+ other agents ──A2A (JSON-RPC, 1.0 + 0.3)──▶ switchboard serve
+ you ──────────────────────────────────────▶ switchboard ask
+                                                   │
+                                          Operator agent (routes, combines)
+                               ┌───────────────┬───┴───────────┬───────────────┐
+                           orders_desk    tickets_desk   workflows_desk     ec2_desk     ← desk agents
+                               │ stdio         │ stdio         │ stdio          │ stdio
+                         MCP: orders     MCP: tickets   MCP: workflows    MCP: ec2      ← tool servers
+                           SQLite       Jira-style JQL   Temporal-style     boto3
+```
 
-Allows creation and termination of AWS EC2 instances through natural language commands.
+The operator calls desks as tools, so one request can span several of them. Desks only act
+through their MCP tools and report tool errors as they are, rather than guessing.
 
-**Tools:**
-- `initiate_aws_ec2_instance`: Creates a new AWS EC2 instance
-- `terminate_aws_ec2_instance`: Terminates an EC2 instance by ID
-
-### 2. Order Status Manager
-
-Tracks and manages order statuses in a SQLite database.
-
-**Tools:**
-- `get_order_status`: Fetch status of a specific order
-- `list_all_orders`: List all orders in the system
-- `update_order_status`: Update an order's status
-
-### 3. JIRA Ticket Assistant
-
-Manages JIRA tickets in a simulated environment.
-
-**Tools:**
-- Ticket creation and management
-- Status updates
-- Comment handling
-
-### 4. Perplexity AWS Advisor
-
-Provides AWS recommendations and best practices using the Perplexity API.
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-- Python 3.12+
-- AWS credentials (for AWS EC2 functionality)
-- OpenAI API key
-
-### Environment Setup
-
-1. Clone this repository:
-   ```bash
-   git clone https://github.com/your-username/nexus_agent_mcp_a2a_hackathon.git
-   cd nexus_agent_mcp_a2a_hackathon
-   ```
-
-2. Create a `.env` file with the following variables:
-   ```
-   # OpenAI credentials
-   OPENAI_API_KEY=your_openai_api_key
-   
-   # AWS credentials
-   AWS_ACCESS_KEY_ID=your_aws_access_key
-   AWS_SECRET_ACCESS_KEY=your_aws_secret_key
-   AWS_REGION=your_aws_region
-   
-   # AWS EC2 configuration
-   AMI_ID=your_ami_id
-   INSTANCE_TYPE=t2.micro
-   KEY_NAME=your_key_name
-   SECURITY_GROUP_IDS=your_security_group_id
-   
-   # Optional: Perplexity API key
-   PERPLEXITY_API_KEY=your_perplexity_api_key
-   ```
-
-3. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-### Running the Server
-
-Start the main server that coordinates all agents:
+## Install
 
 ```bash
-python run_agent.py
+pip install "switchboard-agents[all] @ git+https://github.com/uppusaikiran/switchboard"
+export OPENAI_API_KEY=...        # agents run on the OpenAI Agents SDK
 ```
 
-This will start a server that initializes all agent services:
-- AWS EC2 Manager
-- Order Status Manager
-- JIRA Ticket Assistant
-- Perplexity AWS Advisor
+Python 3.11+. The `aws` extra (included in `all`) adds boto3 for the EC2 desk.
 
-The server will provide URLs for testing each service.
+## Commands
 
-### Running with A2A Client
+| Command | What it does |
+|---|---|
+| `switchboard ask PROMPT… [--desks a,b]` | One request, answered in the terminal |
+| `switchboard serve [--desks a,b] [--port 10000]` | Serve as an A2A agent; card at `/.well-known/agent-card.json` |
+| `switchboard mcp DESK [--transport stdio\|streamable-http]` | Run one desk as a plain MCP server, no LLM needed |
+| `switchboard desks` | List desks and their tools |
 
-To use the A2A client interface:
+### Use a desk from any MCP client
 
-1. Clone the A2A repository in the project root:
-   ```bash
-   git clone https://github.com/google/A2A.git
-   ```
+Every desk works on its own in Claude, Cursor or any MCP client:
 
-2. Run the UI client:
-   ```bash
-   cd A2A/demo/ui
-   pip install -r requirements.txt
-   python main.py
-   ```
+```json
+{ "mcpServers": { "tickets": { "command": "switchboard", "args": ["mcp", "tickets"] } } }
+```
 
-3. In the client, use natural language to interact with the agents:
-   - "Create an EC2 instance"
-   - "What's the status of order ORD001?"
-   - "Create a JIRA ticket for a bug I found"
-   - "What's the best AWS instance for running a web server?"
+### Call it from another agent
 
-## 🛠️ Project Structure
+```bash
+curl -s localhost:10000/ -H 'A2A-Version: 1.0' -H 'Content-Type: application/json' -d '{
+  "jsonrpc": "2.0", "id": 1, "method": "SendMessage",
+  "params": {"message": {"messageId": "1", "role": "ROLE_USER",
+                         "parts": [{"text": "Which workflows are stuck?"}]}}}'
+```
 
-- `openai-agent/`: OpenAI agent implementation
-- `perplexity-agent/`: Perplexity agent implementation
-- `aws.py`: AWS EC2 service implementation
-- `order_status.py`: Order management service
-- `helper.py`: Utilities for AWS integration
-- `run_agent.py`: Main entry point for running all agents
+A2A 0.3 clients (`message/send`) are answered too.
 
+## The desks
 
-## 📚 Resources
+| Desk | Backing store | Guard rails |
+|---|---|---|
+| **orders** | SQLite at `$SWITCHBOARD_DATA_DIR/orders.db` (default `~/.local/share/switchboard`), seeded with demo orders | Only valid moves: Shipped can become Delivered or Returned, never Pending |
+| **tickets** | In memory, seeded | Real JQL subset: `field = v`, `!=`, `text ~ "words"`, joined by `AND`; anything else is an error, never ignored. Workflow transitions enforced |
+| **workflows** | In memory, seeded, three templates | Steps advance in order; cancel skips the rest; retry resumes from the failed step, at most 3 times |
+| **ec2** | Your AWS account | **Dry run unless `SWITCHBOARD_EC2_LIVE=1`.** Launch settings come from the environment, not the model. Only instances it launched (tag `managed-by=switchboard`) can be listed or terminated. At most 3 per launch |
 
-- [A2A Protocol Repository](https://github.com/google/A2A)
-- [OpenAI Agents Documentation](https://platform.openai.com/docs/assistants/overview)
-- [MCP Protocol Documentation](https://github.com/microsoft/mcp)
+EC2 settings: `AWS_REGION`, `SWITCHBOARD_EC2_AMI`, `SWITCHBOARD_EC2_INSTANCE_TYPE` (default
+`t3.micro`), `SWITCHBOARD_EC2_KEY_NAME`, `SWITCHBOARD_EC2_SECURITY_GROUPS` (comma separated),
+plus the usual AWS credential chain. Set `SWITCHBOARD_MODEL` to pick the OpenAI model.
 
+Read-only tools carry MCP `readOnlyHint` and destructive ones `destructiveHint`, so clients
+that ask before risky calls can tell them apart.
 
+## Develop
 
+```bash
+pip install -e ".[dev]"
+ruff check . && ruff format --check . && pytest
+```
+
+Tests need no API keys: desks are exercised in process and over real stdio through the
+Agents SDK, the A2A server through both protocol versions with a stand-in responder, and EC2
+against stubbed AWS responses.
+
+## History
+
+Started in April 2025 as *Nexus*, a hackathon demo wiring OpenAI Agents to MCP servers and
+Google's then-new A2A sample code. 2.0 is a rewrite on the official MCP 2 and A2A 1.0 SDKs;
+the hackathon version no longer runs on current MCP and is preserved at tag `v1-hackathon`.
+
+## License
+
+MIT

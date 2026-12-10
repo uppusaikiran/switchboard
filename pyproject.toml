@@ -1,18 +1,51 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
 [project]
-name = "mcp-aws"
-version = "0.1.0"
-description = "Add your description here"
+name = "switchboard-agents"
+version = "2.0.0"
+description = "An operations switchboard: specialist agents for orders, tickets, workflows and EC2, each an MCP server, served together over A2A."
 readme = "README.md"
-requires-python = ">=3.12"
-dependencies = [
-    "asyncio>=3.4.3",
-    "boto3>=1.37.28",
-    "httpx>=0.28.1",
-    "httpx_sse>=0.4.0",
-    "mcp[cli]>=1.6.0",
-    "openai-agents>=0.0.8",
-    "pydantic>=2.11.2",
-    "starlette>=0.46.1",
-    "typing-extensions>=4.13.1",
-    "python-dotenv>=1.0.0",
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "Saikiran Uppu" }]
+keywords = ["mcp", "a2a", "agents", "multi-agent", "openai-agents", "model-context-protocol"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Framework :: AsyncIO",
+  "Programming Language :: Python :: 3",
+  "Topic :: Software Development :: Libraries :: Application Frameworks",
 ]
+dependencies = [
+  "mcp>=2.3,<3",
+  "a2a-sdk[http-server]>=1.4,<2",
+  "openai-agents>=0.27",
+  "uvicorn>=0.30",
+]
+
+[project.optional-dependencies]
+aws = ["boto3>=1.35"]
+all = ["switchboard-agents[aws]"]
+dev = ["switchboard-agents[all]", "pytest>=8", "ruff>=0.5", "httpx>=0.27"]
+
+[project.scripts]
+switchboard = "switchboard.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/uppusaikiran/switchboard"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/switchboard"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
