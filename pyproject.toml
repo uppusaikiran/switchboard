@@ -23,7 +23,7 @@ dependencies = [
   "mcp>=2.3,<3",
   "a2a-sdk[http-server]>=1.4,<2",
   "openai-agents>=0.27",
-  "uvicorn>=0.30",
+  "uvicorn>=0.55.0",
 ]
 
 [project.optional-dependencies]
