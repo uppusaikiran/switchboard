@@ -1,3 +1,5 @@
+<img src="assets/logo.svg" width="96" height="96" alt="switchboard logo: an operator in a headset with cables to three desks">
+
 # switchboard
 
 **An operations switchboard of AI agents.** Ask in plain language; an operator agent routes
